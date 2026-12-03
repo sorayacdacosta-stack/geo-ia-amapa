@@ -1,17 +1,5 @@
-# =========================================================
-# PASSO 1: GRAVAR ARQUIVOS DE CONFIGURAÇÃO E DA APLICAÇÃO
-# =========================================================
-with open("requirements.txt", "w") as f:
-    f.write("""streamlit>=1.30.0
-streamlit-folium>=0.17.0
-folium>=0.15.0
-earthengine-api>=0.1.380
-pandas>=2.0.0
-plotly>=5.18.0
-""")
-
-with open("app.py", "w", encoding="utf-8") as f:
-    f.write(r'''import streamlit as st
+import json
+import streamlit as st
 import ee
 import folium
 from streamlit_folium import st_folium
@@ -49,7 +37,34 @@ st.markdown("""
 @st.cache_resource
 def init_earth_engine():
     try:
-        ee.Initialize(project='geo-ia-ap')
+        sa_info = None
+        try:
+            if "client_email" in st.secrets and "private_key" in st.secrets:
+                sa_info = dict(st.secrets)
+            else:
+                for key in st.secrets:
+                    val = st.secrets[key]
+                    if isinstance(val, str) and "client_email" in val:
+                        sa_info = json.loads(val)
+                        break
+                    elif hasattr(val, "keys") and "client_email" in val:
+                        sa_info = dict(val)
+                        break
+        except Exception:
+            sa_info = None
+
+        if sa_info:
+            credentials = ee.ServiceAccountCredentials(
+                sa_info["client_email"],
+                key_data=json.dumps(sa_info)
+            )
+            ee.Initialize(
+                credentials=credentials,
+                project=sa_info.get("project_id", "geo-ia-ap")
+            )
+            return True
+
+        ee.Initialize(project="geo-ia-ap")
         return True
     except Exception as e:
         st.error(f"Erro ao inicializar o Earth Engine. Erro: {e}")
@@ -395,42 +410,3 @@ if ee_status:
     )
 else:
     st.warning("Aguardando inicialização do Earth Engine...")
-''')
-
-# =========================================================
-# PASSO 2: INSTALAÇÃO E AUTENTICAÇÃO DO EARTH ENGINE
-# =========================================================
-print("1/3 - Instalando dependências (aguarde cerca de 30 segundos)...")
-!pip install -r requirements.txt -q
-!wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O /usr/local/bin/cloudflared
-!chmod +x /usr/local/bin/cloudflared
-
-import ee
-print("2/3 - Autenticando Google Earth Engine...")
-try:
-    ee.Initialize(project='geo-ia-ap')
-    print("Earth Engine inicializado com sucesso!")
-except Exception:
-    ee.Authenticate()
-    ee.Initialize(project='geo-ia-ap')
-    print("Earth Engine autenticado e inicializado com sucesso!")
-
-# =========================================================
-# PASSO 3: EXECUÇÃO DO SERVIDOR E GERAÇÃO DO LINK PÚBLICO
-# =========================================================
-import subprocess
-import time
-
-!pkill -f streamlit
-
-print("3/3 - Iniciando o servidor Streamlit em segundo plano...")
-subprocess.Popen([
-    "streamlit", "run", "app.py",
-    "--server.port=8501",
-    "--server.enableCORS=false",
-    "--server.enableXsrfProtection=false",
-    "--server.headless=true"
-])
-time.sleep(5)
-print("\n✅ Tudo pronto! Clique no link terminado em '.trycloudflare.com' que aparecerá abaixo:")
-!cloudflared tunnel --url http://localhost:8501
