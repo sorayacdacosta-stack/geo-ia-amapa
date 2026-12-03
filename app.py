@@ -377,7 +377,7 @@ if ee_status:
             showlegend=False, height=320,
             margin=dict(l=10, r=45, t=15, b=10),
             xaxis=dict(title="Proporção Territorial Calculada (%)", range=[0, max(p_floresta, p_savana, p_varzea, p_alerta) * 1.22]),
-            yaxis=dict(title="", autorange="reversed")
+            yaxis_title=""
         )
         st.plotly_chart(fig, use_container_width=True)
 
